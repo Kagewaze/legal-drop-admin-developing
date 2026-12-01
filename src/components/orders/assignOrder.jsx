@@ -10,6 +10,7 @@ import { AssignmentCheck } from "./assignmentCheck";
 import {
   assignmentDecision,
   buildAssignPayload,
+  canSubmitAssignment,
   emptyExceptionForm,
   exceptionFormProblems,
   requestErrorMessage,
@@ -27,17 +28,24 @@ export const AssignOrder = ({ orderId }) => {
   // The backend's answer for the selected driver (GET admin/orders/:orderId/assignment-check).
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [exceptionForm, setExceptionForm] = useState(emptyExceptionForm());
   const [error, setError] = useState("");
 
   const decision = assignmentDecision(check);
   const formProblems = decision === "exception" ? exceptionFormProblems(exceptionForm) : [];
-  const canSubmit =
-    !checking && (decision === "eligible" || (decision === "exception" && formProblems.length === 0));
+  const canSubmit = canSubmitAssignment({
+    driverId: formData.driverId,
+    checking,
+    checkFailed,
+    decision,
+    formProblems,
+  });
 
   // A new driver gets a fresh check and a fresh override form: an exception is for one driver only.
   useEffect(() => {
     setCheck(null);
+    setCheckFailed(false);
     setExceptionForm(emptyExceptionForm());
     setError("");
     if (!formData.driverId) return undefined;
@@ -48,7 +56,9 @@ export const AssignOrder = ({ orderId }) => {
         if (current) setCheck(data?.data ?? null);
       })
       .catch((failure) => {
-        if (current) setError(requestErrorMessage(failure));
+        if (!current) return;
+        setCheckFailed(true);
+        setError(`Could not check this driver: ${requestErrorMessage(failure)}`);
       })
       .finally(() => {
         if (current) setChecking(false);

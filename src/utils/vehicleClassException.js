@@ -66,6 +66,20 @@ export function assignmentDecision(check) {
   return "blocked";
 }
 
+/**
+ * Whether the modal may submit. Ordinary assignment when the driver is eligible; the override only once its
+ * form is complete; never for a blocked driver. If the check itself could not be fetched, ordinary
+ * assignment stays possible — the backend re-checks everything and refuses what it must — but no override
+ * is ever sent without a check that offered one.
+ */
+export function canSubmitAssignment({ driverId, checking, checkFailed, decision, formProblems = [] }) {
+  if (!driverId || checking) return false;
+  if (decision === "eligible") return true;
+  if (decision === "exception") return formProblems.length === 0;
+  if (decision === "blocked") return false;
+  return checkFailed === true;
+}
+
 /** Everything the override form still needs, in the order the page shows it; [] when complete. */
 export function exceptionFormProblems(form) {
   const problems = [];

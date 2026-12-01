@@ -110,6 +110,25 @@ test("only an explicit confirmation counts", () => {
   }
 });
 
+// ── when the modal may submit ──
+
+test("submit: ordinary when eligible, the override only once complete, never when blocked", () => {
+  const base = { driverId: DRIVER_ID, checking: false, checkFailed: false };
+  assert.equal(helpers.canSubmitAssignment({ ...base, decision: "eligible" }), true);
+  assert.equal(helpers.canSubmitAssignment({ ...base, decision: "exception", formProblems: ["x"] }), false);
+  assert.equal(helpers.canSubmitAssignment({ ...base, decision: "exception", formProblems: [] }), true);
+  assert.equal(helpers.canSubmitAssignment({ ...base, decision: "blocked" }), false);
+});
+
+test("submit: never without a driver, never mid-check, and ordinary-only when the check could not be fetched", () => {
+  assert.equal(helpers.canSubmitAssignment({ driverId: "", decision: "eligible" }), false);
+  assert.equal(helpers.canSubmitAssignment({ driverId: DRIVER_ID, checking: true, decision: "eligible" }), false);
+  assert.equal(helpers.canSubmitAssignment({ driverId: DRIVER_ID, checking: false, decision: null }), false);
+  assert.equal(helpers.canSubmitAssignment({ driverId: DRIVER_ID, checking: false, checkFailed: true, decision: null }), true);
+  // No check result, so the payload carries no exception (decision is not "exception").
+  assert.deepEqual(buildAssignPayload(ORDER_ID, DRIVER_ID, null), { orderId: ORDER_ID, driverId: DRIVER_ID });
+});
+
 // ── what is sent ──
 
 test("an ordinary assignment sends the order and the driver only", () => {
