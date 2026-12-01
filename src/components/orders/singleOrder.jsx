@@ -3,6 +3,7 @@ import { useOrdersContext } from "../../utils/ordersContext";
 import { AssignOrder } from "./assignOrder";
 import { AssignOrderButton } from "./assignOrderButton";
 import { OrderCancellation } from "./orderCancellation";
+import { DropBatchRelease } from "./dropBatchIntervention";
 import { canAssignOrder } from "../../utils/orderAssignment";
 import { useEffect, useState } from "react";
 import customFetch from "../../utils/customFetch";
@@ -137,6 +138,9 @@ export const SingleOrder = () => {
                   up or completed, no cancellation); the backend still decides. */}
               <AssignOrderButton order={order} onAssign={() => setShowAssignOrder(true)} />
             </h1>
+
+            {/* An administrator-assigned DropBatch order its driver has not accepted can go back to matching. */}
+            <DropBatchRelease order={order} onReleased={fetchSingleOrder} />
 
             {/* Cancel Order (eligible orders) and the current cancellation state */}
             <OrderCancellation order={order} onOrderChanged={fetchSingleOrder} />

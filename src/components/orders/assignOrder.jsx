@@ -15,6 +15,17 @@ import {
   exceptionFormProblems,
   requestErrorMessage,
 } from "../../utils/vehicleClassException";
+import {
+  buildDropBatchAssignPayload,
+  interventionJustificationProblems,
+  isDropBatchPath,
+} from "../../utils/dropBatchIntervention";
+import { DropBatchInterventionFields } from "./dropBatchIntervention";
+
+function submitLabel(dropBatch, decision) {
+  if (dropBatch) return "Assign through DropBatch intervention";
+  return decision === "exception" ? "Assign with admin override" : "Submit";
+}
 
 export const AssignOrder = ({ orderId }) => {
   const [formData, setFormData] = useState({
@@ -30,23 +41,30 @@ export const AssignOrder = ({ orderId }) => {
   const [checking, setChecking] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
   const [exceptionForm, setExceptionForm] = useState(emptyExceptionForm());
+  // A DropBatch order is assigned only through the DropBatch intervention, with a written justification.
+  const [dropBatchJustification, setDropBatchJustification] = useState("");
   const [error, setError] = useState("");
 
   const decision = assignmentDecision(check);
-  const formProblems = decision === "exception" ? exceptionFormProblems(exceptionForm) : [];
+  const dropBatch = isDropBatchPath(check);
+  const formProblems = [
+    ...(dropBatch ? interventionJustificationProblems(dropBatchJustification) : []),
+    ...(decision === "exception" ? exceptionFormProblems(exceptionForm) : []),
+  ];
   const canSubmit = canSubmitAssignment({
     driverId: formData.driverId,
     checking,
     checkFailed,
     decision,
     formProblems,
-  });
+  }) && (!dropBatch || formProblems.length === 0);
 
   // A new driver gets a fresh check and a fresh override form: an exception is for one driver only.
   useEffect(() => {
     setCheck(null);
     setCheckFailed(false);
     setExceptionForm(emptyExceptionForm());
+    setDropBatchJustification("");
     setError("");
     if (!formData.driverId) return undefined;
     let current = true;
@@ -79,10 +97,21 @@ export const AssignOrder = ({ orderId }) => {
     setGlobalLoading(true);
     const url = "admin/assign-order";
     try {
-      const { status } = await customFetch.post(
-        url,
-        buildAssignPayload(orderId, formData.driverId, decision === "exception" ? exceptionForm : null)
-      );
+      const { status } = dropBatch
+        ? await customFetch.post(
+            `admin/orders/${orderId}/dropbatch-assignment`,
+            buildDropBatchAssignPayload(
+              formData.driverId,
+              dropBatchJustification,
+              decision === "exception"
+                ? buildAssignPayload(orderId, formData.driverId, exceptionForm).vehicleClassException
+                : null
+            )
+          )
+        : await customFetch.post(
+            url,
+            buildAssignPayload(orderId, formData.driverId, decision === "exception" ? exceptionForm : null)
+          );
       if (status === 201) {
         setGlobalLoading(false);
         setAssignSuccess(true);
@@ -99,7 +128,11 @@ export const AssignOrder = ({ orderId }) => {
       {assignSuccess ? (
         <SuccessModal
           closeModalFunction={setShowAssignOrder}
-          message={"Driver assigned successfully"}
+          message={
+            dropBatch
+              ? "Driver assigned. They must accept the DropBatch delivery in the app."
+              : "Driver assigned successfully"
+          }
           closeParentModal={setShowAssignOrder}
         />
       ) : (
@@ -154,7 +187,15 @@ export const AssignOrder = ({ orderId }) => {
                 onFormChange={updateExceptionForm}
               />
 
-              {decision === "exception" && formProblems.length > 0 && (
+              {dropBatch && decision !== "blocked" && (
+                <DropBatchInterventionFields
+                  check={check}
+                  justification={dropBatchJustification}
+                  onJustificationChange={setDropBatchJustification}
+                />
+              )}
+
+              {(decision === "exception" || dropBatch) && formProblems.length > 0 && (
                 <ul className="mx-4 text-xs text-gray600 list-disc ml-9">
                   {formProblems.map((problem) => (
                     <li key={problem}>{problem}</li>
@@ -175,7 +216,7 @@ export const AssignOrder = ({ orderId }) => {
                   disabled={!canSubmit}
                   className=" smallModalButton disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {decision === "exception" ? "Assign with admin override" : "Submit"}
+                  {submitLabel(dropBatch, decision)}
                 </button>
               </div>
             </form>
