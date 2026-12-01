@@ -3,6 +3,7 @@ import { LuSearch } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import customFetch from "../utils/customFetch";
 import { useGlobalContext } from "../utils/context";
+import { vehicleLabel } from "../utils/vehicleClassException";
 
 export const SearchEntity = ({
   setFormData,
@@ -101,7 +102,7 @@ export const SearchEntity = ({
           {searchResults.length > 0 && (
             <ul className="space-y-2">
               {searchResults.map(
-                ({ firstName, email, phoneNumber, id, lastName }, index) => (
+                ({ firstName, email, phoneNumber, id, lastName, driver }, index) => (
                   <li
                     key={index}
                     onClick={() => handleResultClick(firstName, lastName, id)}
@@ -113,6 +114,13 @@ export const SearchEntity = ({
                         <span>{firstName}</span>
                         <span>{email}</span>
                         <span>{phoneNumber}</span>
+                        {/* Every driver is listed, whatever their vehicle: the assignment check says
+                            whether one needs a vehicle-class exception. */}
+                        {driver && (
+                          <span className="text-gray500">
+                            {vehicleLabel(driver.vehicle)}
+                          </span>
+                        )}
                       </div>
                     </button>
                   </li>
