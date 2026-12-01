@@ -1,11 +1,19 @@
 import { TbUserPlus } from "react-icons/tb";
 import { MdClose } from "react-icons/md";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useOrdersContext } from "../../utils/ordersContext";
 import { SuccessModal } from "../modals/success";
 import customFetch from "../../utils/customFetch";
 import { useGlobalContext } from "../../utils/context";
-import {  SearchEntity } from "../searchEntity";
+import { SearchEntity } from "../searchEntity";
+import { AssignmentCheck } from "./assignmentCheck";
+import {
+  assignmentDecision,
+  buildAssignPayload,
+  emptyExceptionForm,
+  exceptionFormProblems,
+  requestErrorMessage,
+} from "../../utils/vehicleClassException";
 
 export const AssignOrder = ({ orderId }) => {
   const [formData, setFormData] = useState({
@@ -16,20 +24,63 @@ export const AssignOrder = ({ orderId }) => {
   const { setShowAssignOrder } = useOrdersContext();
   const { setGlobalLoading } = useGlobalContext();
   const [assignSuccess, setAssignSuccess] = useState(false);
+  // The backend's answer for the selected driver (GET admin/orders/:orderId/assignment-check).
+  const [check, setCheck] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [exceptionForm, setExceptionForm] = useState(emptyExceptionForm());
+  const [error, setError] = useState("");
+
+  const decision = assignmentDecision(check);
+  const formProblems = decision === "exception" ? exceptionFormProblems(exceptionForm) : [];
+  const canSubmit =
+    !checking && (decision === "eligible" || (decision === "exception" && formProblems.length === 0));
+
+  // A new driver gets a fresh check and a fresh override form: an exception is for one driver only.
+  useEffect(() => {
+    setCheck(null);
+    setExceptionForm(emptyExceptionForm());
+    setError("");
+    if (!formData.driverId) return undefined;
+    let current = true;
+    setChecking(true);
+    customFetch(`admin/orders/${orderId}/assignment-check?driverId=${encodeURIComponent(formData.driverId)}`)
+      .then(({ data }) => {
+        if (current) setCheck(data?.data ?? null);
+      })
+      .catch((failure) => {
+        if (current) setError(requestErrorMessage(failure));
+      })
+      .finally(() => {
+        if (current) setChecking(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [orderId, formData.driverId]);
+
+  function updateExceptionForm(field, value) {
+    setExceptionForm((form) => ({ ...form, [field]: value }));
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!canSubmit) return;
+    setError("");
     setGlobalLoading(true);
     const url = "admin/assign-order";
     try {
-      const { status } = await customFetch.post(url, formData);
+      const { status } = await customFetch.post(
+        url,
+        buildAssignPayload(orderId, formData.driverId, decision === "exception" ? exceptionForm : null)
+      );
       if (status === 201) {
         setGlobalLoading(false);
         setAssignSuccess(true);
         setFormData({ orderId: "", driverId: "" });
       }
-    } catch (error) {
+    } catch (failure) {
       setGlobalLoading(false);
+      setError(requestErrorMessage(failure));
     }
   }
 
@@ -42,7 +93,7 @@ export const AssignOrder = ({ orderId }) => {
           closeParentModal={setShowAssignOrder}
         />
       ) : (
-        <div className=" longModalContainer border-4">
+        <div className=" longModalContainer border-4 max-h-[90vh] overflow-y-auto">
           {/* header */}
           <div className=" flex gap-x-4 px-4 ">
             <div className=" globalIconBG">
@@ -83,10 +134,38 @@ export const AssignOrder = ({ orderId }) => {
                 />
               </div>
 
+              {checking && (
+                <p className="px-4 text-sm text-gray500">Checking this driver against the order…</p>
+              )}
+
+              <AssignmentCheck
+                check={check}
+                form={exceptionForm}
+                onFormChange={updateExceptionForm}
+              />
+
+              {decision === "exception" && formProblems.length > 0 && (
+                <ul className="mx-4 text-xs text-gray600 list-disc ml-9">
+                  {formProblems.map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
+                </ul>
+              )}
+
+              {error && (
+                <p role="alert" className="mx-4 rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">
+                  {error}
+                </p>
+              )}
+
               {/* submit button */}
               <div className=" px-4 border-t  border-gray200 mt-4 ">
-                <button type="submit" className=" smallModalButton ">
-                  Submit
+                <button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className=" smallModalButton disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {decision === "exception" ? "Assign with admin override" : "Submit"}
                 </button>
               </div>
             </form>
